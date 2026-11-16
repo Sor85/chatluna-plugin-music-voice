@@ -5,10 +5,10 @@ export interface Config {
   searchLimit: number
   enableNetEaseSearch: boolean
   enableQQMusicSearch: boolean
+  sendMode: SendMode
+  allowAISendMode: boolean
   sourceMode: 'preset' | 'custom'
   customMetingApi: string
-  allowAISendMode: boolean
-  sendMode: SendMode
   debug: boolean
 }
 
@@ -26,6 +26,12 @@ export const Config: Schema<Config> = Schema.intersect([
       .description('启用 QQ 音乐搜索。搜索接口与卡片发送受歌曲和平台限制，可能失败；单个平台失败不影响另一平台的结果。').default(false)
   }).description('基础设置'),
   Schema.object({
+    sendMode: sendModeSchema.role('music-voice:send-mode').label('默认歌曲发送方式')
+      .description('关闭 AI 临时切换时始终使用此方式。').default('audio-url-model'),
+    allowAISendMode: Schema.boolean().label('允许 AI 临时切换发送方式')
+      .description('关闭时不向模型暴露 sendMode 参数，始终使用默认歌曲发送方式。临时切换不改变已保存配置。').default(false)
+  }).description('发送设置'),
+  Schema.object({
     sourceMode: Schema.union([
       Schema.const('preset').description('预设 Meting API'),
       Schema.const('custom').description('自定义 Meting API')
@@ -33,14 +39,8 @@ export const Config: Schema<Config> = Schema.intersect([
     customMetingApi: Schema.string().role('link').label('自定义 Meting API')
       .description('自定义来源使用的 HTTP(S) 地址。请求会设置 type、id 与音乐平台 server 参数。')
       .default('https://api.injahow.cn/meting/')
-  }).description('请求设置'),
-  Schema.object({
-    allowAISendMode: Schema.boolean().label('允许 AI 临时切换发送方式')
-      .description('关闭时不向模型暴露 sendMode 参数，始终使用默认歌曲发送方式。临时切换不改变已保存配置。').default(false),
-    sendMode: sendModeSchema.role('music-voice:send-mode').label('默认歌曲发送方式')
-      .description('关闭 AI 临时切换时始终使用此方式。').default('audio-url-model')
-  }).description('发送设置'),
+  }).description('音源设置').collapse(),
   Schema.object({
     debug: Schema.boolean().label('调试日志').description('输出请求命中信息，不记录音频内容。').default(false)
-  }).description('开发者选项')
+  }).description('开发者选项').collapse()
 ])

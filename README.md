@@ -35,17 +35,17 @@
 
 ## 配置
 
-在插件设置页配置搜索来源、候选数量和发送方式。工具名称与描述通过 ChatLuna 的原生工具管理设置。
+在插件设置页配置搜索来源、候选数量和发送方式。「音源设置」和「开发者选项」默认折叠，点击分组标题展开。工具名称与描述通过 ChatLuna 的原生工具管理设置。
 
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
 | `searchLimit` | `5` | 每个平台的候选数量 |
 | `enableNetEaseSearch` | `true` | 网易云搜索 |
 | `enableQQMusicSearch` | `false` | QQ 音乐搜索 |
+| `sendMode` | `audio-url-model` | 默认返回原始音频链接给模型 |
+| `allowAISendMode` | `false` | 允许 AI 临时切换模式 |
 | `sourceMode` | `preset` | 使用预设或自定义 Meting API |
 | `customMetingApi` | `https://api.injahow.cn/meting/` | 自定义音频直链接口 |
-| `allowAISendMode` | `false` | 允许 AI 临时切换模式 |
-| `sendMode` | `audio-url-model` | 默认返回原始音频链接给模型 |
 | `debug` | `false` | 请求调试日志 |
 
 ## 环境与限制

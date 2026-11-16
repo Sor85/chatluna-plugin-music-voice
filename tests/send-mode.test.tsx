@@ -10,7 +10,7 @@ import apply from '../client'
 import { SendModeField } from '../client/send-mode-field'
 import { Config } from '../src/config'
 
-const sendModeSchema = Config.list?.[2]?.dict?.['sendMode']
+const sendModeSchema = Config.list?.find((group) => group.dict?.['sendMode'])?.dict?.['sendMode']
 if (!sendModeSchema) throw new Error('Missing sendMode schema')
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

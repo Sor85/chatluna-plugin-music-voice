@@ -3,6 +3,8 @@ import { Config } from '../src/config'
 import { musicArgs } from '../src/tool'
 
 const config = (input: object = {}) => Config.parse(input)
+const groups = Config.list ?? []
+const field = (key: string) => groups.find((group) => group.dict?.[key])?.dict?.[key]
 
 describe('配置与工具参数', () => {
   it('默认使用模型链接模式', () => {
@@ -26,6 +28,11 @@ describe('配置与工具参数', () => {
       expect(config()).not.toHaveProperty(key)
     }
   })
+  it('常用分组在前展开，低频分组在后默认折叠', () => {
+    expect(groups.map((group) => [group.meta.description, !!group.meta.collapse])).toEqual([
+      ['基础设置', false], ['发送设置', false], ['音源设置', true], ['开发者选项', true]
+    ])
+  })
   it.each([0, 11, 1.5, -1])('拒绝无效候选数量 %s', (searchLimit) => {
     expect(() => config({ searchLimit })).toThrow()
   })
@@ -33,7 +40,7 @@ describe('配置与工具参数', () => {
     expect(config({ sendMode }).sendMode).toBe(sendMode)
   })
   it('模式 Schema 只有两个选项，不含隐藏转换分支', () => {
-    const modes = Config.list?.[2]?.dict?.['sendMode'].list ?? []
+    const modes = field('sendMode')?.list ?? []
     expect(modes.map((mode) => mode.value)).toEqual(['audio-url-model', 'music-card'])
     expect(modes.every((mode) => mode.type === 'const' && !mode.meta.hidden)).toBe(true)
   })
