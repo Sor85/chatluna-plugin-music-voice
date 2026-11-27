@@ -13,6 +13,7 @@ export interface Config {
 }
 
 const sendModeSchema = Schema.union([
+  Schema.const('voice').description('插件在后台下载并发送语音'),
   Schema.const('audio-url-model').description('返回远程音频链接给模型'),
   Schema.const('music-card').description('按歌曲来源发送音乐卡片')
 ])
@@ -27,7 +28,7 @@ export const Config: Schema<Config> = Schema.intersect([
   }).description('基础设置'),
   Schema.object({
     sendMode: sendModeSchema.role('music-voice:send-mode').label('默认歌曲发送方式')
-      .description('关闭 AI 临时切换时始终使用此方式。').default('audio-url-model'),
+      .description('关闭 AI 临时切换时始终使用此方式。').default('voice'),
     allowAISendMode: Schema.boolean().label('允许 AI 临时切换发送方式')
       .description('关闭时不向模型暴露 sendMode 参数，始终使用默认歌曲发送方式。临时切换不改变已保存配置。').default(false)
   }).description('发送设置'),

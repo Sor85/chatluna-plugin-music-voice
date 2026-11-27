@@ -1,6 +1,6 @@
 import type { Context } from 'cordis'
 import type { Config } from './config'
-import { PRESET_METING_APIS, SEARCH_TIMEOUT_MS, SOURCE_TIMEOUT_MS } from './constants'
+import { DOWNLOAD_SIZE_LIMIT, DOWNLOAD_TIMEOUT_MS, PRESET_METING_APIS, SEARCH_TIMEOUT_MS, SOURCE_TIMEOUT_MS } from './constants'
 import { buildMetingUrl, parseAudioUrl, parseNetEaseSearch, parseQQSearch } from './parsers'
 import type { MusicPlatform, Song } from './types'
 
@@ -141,5 +141,14 @@ export class MusicClient {
         return parseAudioUrl((await readBody(response, 1024 * 1024)).toString('utf8'))
       }
     })), SOURCE_TIMEOUT_MS, signal)
+  }
+
+  /** Fetch the resolved audio once; the caller hands the bytes to ChatLuna instead of the remote URL. */
+  async download(url: string, signal: AbortSignal) {
+    const combined = AbortSignal.any([signal, this.lifetime, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)])
+    const response = await this.response(url, { signal: combined })
+    const data = await readBody(response, DOWNLOAD_SIZE_LIMIT)
+    combined.throwIfAborted()
+    return { data, mediaType: response.headers.get('content-type')?.split(';')[0].trim() || 'audio/mpeg' }
   }
 }

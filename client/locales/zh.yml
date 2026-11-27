@@ -1,3 +1,5 @@
+voice.title: 插件在后台发送语音
+voice.description: 插件解析音源后在后台下载并转码，作为语音发送，不占用当前回复；下载或转码失败时改发音频链接，已提交但未收到平台回执时只记录状态未知、不重发。发送结果写入会话备注。
 audio-url-model.title: 返回远程音频链接给模型
 audio-url-model.description: 仅向模型返回音源提供的原始链接，由 ChatLuna 根据请求决定发送语音、文件或链接，插件不直接向聊天发送消息。
 music-card.title: 按歌曲来源发送音乐卡片

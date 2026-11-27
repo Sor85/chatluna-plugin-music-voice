@@ -1,17 +1,36 @@
 import type { Context } from 'cordis'
 import { h, type Fragment, type Session } from '@satorijs/core'
-import type {} from '@chatluna/chat'
+import { ChatOfflineError } from '@chatluna/chat'
+import { hasFfmpeg, isVoiceIn, transcodeVoice, VOICE_FORMATS } from '@chatluna/transform'
 import type { Config } from './config'
-import { MODEL_LINK_DELIVERY_HINT } from './constants'
+import { MODEL_LINK_DELIVERY_HINT, VOICE_DELIVERY_HINT } from './constants'
 import type { MusicClient } from './network'
 import { qqSongPageUrl } from './parsers'
-import type { MusicInput, MusicResult, SendMode, Song } from './types'
+import type { MusicInput, MusicResult, SendMode, Song, VoiceTask } from './types'
+
+export interface Audio {
+  data: Buffer
+  mediaType: string
+}
+
+/** Convert to the platform's voice format before sending, so a failed transcode is known before anything is submitted. */
+export type Transcode = (audio: Audio, platform: string, signal: AbortSignal) => Promise<Audio>
+
+export const platformVoice: Transcode = async (audio, platform, signal) => {
+  const format = VOICE_FORMATS[platform]
+  if (format === undefined || isVoiceIn(format, audio.data, audio.mediaType) || !(await hasFfmpeg())) return audio
+  const { data, mediaType } = await transcodeVoice(audio.data, format, signal)
+  return { data, mediaType }
+}
+
+const elapsed = (start: number) => `${((performance.now() - start) / 1000).toFixed(1)}s`
 
 export class MusicPlayer {
   constructor(
     private ctx: Context,
     private config: Config,
-    private client: Pick<MusicClient, 'search' | 'resolve'>
+    private client: Pick<MusicClient, 'search' | 'resolve' | 'download'>,
+    private transcode: Transcode = platformVoice
   ) {}
 
   private async candidates(songs: Song[], mode: SendMode, signal: AbortSignal) {
@@ -40,6 +59,69 @@ export class MusicPlayer {
     return `${lines.join('\n')}\n\n${linked
       ? `请直接从以上链接中选择，不要再次调用本工具传入 index。\n${MODEL_LINK_DELIVERY_HINT}`
       : '请根据用户想听的歌曲，再次调用本工具并传入对应 index。'}`
+  }
+
+  /**
+   * Background voice delivery. Before submission every failure falls back to one text link; once submitted, a missing
+   * receipt only means the outcome is unknown (the adapter may still deliver late), so nothing is resent.
+   */
+  private voice(session: Session, song: Song, source: string): VoiceTask {
+    const title = `${song.name} - ${song.artists}`
+    return {
+      label: `语音：${title}`,
+      run: async (signal, progress) => {
+        const started = performance.now()
+        const phases: string[] = []
+        const mark = (phase: string, start: number) => phases.push(`${phase} ${elapsed(start)}`)
+        const log = (outcome: string) => this.ctx.logger.info('Voice %s for %s: %s', outcome, title, phases.join(', '))
+        let audio: Audio
+        try {
+          let start = performance.now()
+          progress('下载音频')
+          const downloaded = await this.client.download(source, signal)
+          mark(`download ${downloaded.data.byteLength}B`, start)
+          start = performance.now()
+          progress('转码语音')
+          audio = await this.transcode(downloaded, session.platform, signal)
+          mark(`transcode ${audio.data.byteLength}B`, start)
+        } catch (error) {
+          signal.throwIfAborted()
+          this.ctx.logger.warn('Voice preparation failed for %s: %s', title, error)
+          log('fallback')
+          try {
+            await this.deliver(session, h.text(`${title}\n${source}`), signal)
+            return `《${title}》语音准备失败，语音未提交，已改发音频链接。`
+          } catch (error) {
+            signal.throwIfAborted()
+            this.ctx.logger.warn('Voice fallback link failed for %s: %s', title, error)
+            return `《${title}》语音准备失败，语音未提交，音频链接也未能发送。`
+          }
+        }
+        signal.throwIfAborted()
+        const start = performance.now()
+        progress('已提交语音，等待平台回执')
+        try {
+          const result = await this.ctx.chat.send(session.route,
+            h.audio(`data:${audio.mediaType};base64,${audio.data.toString('base64')}`))
+          mark('submit', start)
+          if (result.messageIds.length) {
+            log('sent')
+            return `《${title}》语音已发送，用时 ${elapsed(started)}。`
+          }
+          log('unconfirmed')
+          return `《${title}》语音已提交，但未收到平台回执，发送状态未知，可能稍后送达；不要重发。`
+        } catch (error) {
+          mark('submit', start)
+          if (error instanceof ChatOfflineError) {
+            log('offline')
+            return `《${title}》语音未发送：机器人离线。`
+          }
+          this.ctx.logger.warn('Voice submission unconfirmed for %s: %s', title, error)
+          log('unconfirmed')
+          return `《${title}》语音已提交，但发送状态未知，可能稍后送达；不要重发。`
+        }
+      }
+    }
   }
 
   private async deliver(session: Session, content: Fragment, signal: AbortSignal) {
@@ -84,10 +166,16 @@ export class MusicPlayer {
       return { text: `序号无效，请选择 1-${songs.length} 之间的数字。` }
     }
     const song = songs[index - 1]
-    if (mode === 'audio-url-model') {
+    if (mode !== 'music-card') {
       try {
         const source = await this.client.resolve(song, signal)
         signal.throwIfAborted()
+        if (mode === 'voice') {
+          return {
+            text: `正在后台发送语音：${song.name} - ${song.artists}\n\n${VOICE_DELIVERY_HINT}`,
+            voice: this.voice(session, song, source)
+          }
+        }
         return { text: `远程音频链接：${source}\n\n${MODEL_LINK_DELIVERY_HINT}` }
       } catch (error) {
         signal.throwIfAborted()

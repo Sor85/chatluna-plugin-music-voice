@@ -1,7 +1,7 @@
 {
   "name": "chatluna-plugin-music-voice",
   "version": "0.0.3",
-  "description": "为 ChatLuna 提供网易云与 QQ 音乐搜索、音频链接解析和音乐卡片发送工具",
+  "description": "为 ChatLuna 提供网易云与 QQ 音乐搜索、后台语音发送、音频链接解析和音乐卡片发送工具",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -26,16 +26,22 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit"
   },
   "peerDependencies": {
+    "@chatluna/chat": ">=2.0.0-alpha.0",
+    "@chatluna/message": ">=2.0.0-alpha.0",
     "@chatluna/schema": ">=2.0.0-alpha.0",
+    "@chatluna/transform": ">=2.0.0-alpha.0",
     "@chatluna/utils": ">=2.0.0-alpha.0",
     "@satorijs/core": "~4.6.1",
     "cordis": "^4.0.0-rc.12"
   },
   "devDependencies": {
+    "@chatluna/background": "workspace:*",
     "@chatluna/chat": "workspace:*",
+    "@chatluna/message": "workspace:*",
     "@chatluna/permission": "workspace:*",
     "@chatluna/schema": "workspace:*",
     "@chatluna/tool": "workspace:*",
+    "@chatluna/transform": "workspace:*",
     "@chatluna/ui-client": "workspace:*",
     "@chatluna/ui-kit": "workspace:*",
     "@chatluna/ui-schema-form": "workspace:*",
@@ -57,9 +63,9 @@
   },
   "cordis": {
     "description": {
-      "zh": "网易云与 QQ 音乐搜索、音频链接解析与音乐卡片发送",
-      "en": "NetEase and QQ Music search, audio links for the model and music cards"
+      "zh": "网易云与 QQ 音乐搜索、后台语音发送、音频链接解析与音乐卡片发送",
+      "en": "NetEase and QQ Music search, background voice delivery, audio links for the model and music cards"
     },
-    "service": { "required": ["http", "tools", "chat"], "optional": ["chatluna_webui"] }
+    "service": { "required": ["http", "tools", "chat"], "optional": ["chatluna_webui", "background"] }
   }
 }

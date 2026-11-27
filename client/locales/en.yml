@@ -1,3 +1,5 @@
+voice.title: Send voice from the plugin in the background
+voice.description: Resolves the source, then downloads, transcodes and sends it as voice in the background without holding the current reply. A failed download or transcode falls back to the audio link; a submitted voice without a platform receipt is recorded as unknown and never resent. The outcome is written to the conversation as a notice.
 audio-url-model.title: Return audio links to the model
 audio-url-model.description: Returns the original audio source links for ChatLuna to deliver as voice, files or links according to the request. The plugin sends no chat message.
 music-card.title: Send a platform music card

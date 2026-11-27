@@ -1,5 +1,5 @@
 export type MusicPlatform = 'netease' | 'qq'
-export type SendMode = 'audio-url-model' | 'music-card'
+export type SendMode = 'voice' | 'audio-url-model' | 'music-card'
 
 export interface Song {
   platform: MusicPlatform
@@ -16,7 +16,13 @@ export interface MusicInput {
   sendMode?: SendMode | 'default'
 }
 
+export interface VoiceTask {
+  label: string
+  run(signal: AbortSignal, progress: (text: string) => void): Promise<string>
+}
+
 export interface MusicResult {
   text: string
   endTurn?: boolean
+  voice?: VoiceTask
 }

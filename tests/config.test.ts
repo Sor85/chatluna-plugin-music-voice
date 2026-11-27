@@ -7,11 +7,11 @@ const groups = Config.list ?? []
 const field = (key: string) => groups.find((group) => group.dict?.[key])?.dict?.[key]
 
 describe('配置与工具参数', () => {
-  it('默认使用模型链接模式', () => {
+  it('默认使用插件后台语音模式', () => {
     expect(config()).toEqual({
       searchLimit: 5, enableNetEaseSearch: true, enableQQMusicSearch: false,
       sourceMode: 'preset', customMetingApi: 'https://api.injahow.cn/meting/',
-      allowAISendMode: false, sendMode: 'audio-url-model', debug: false
+      allowAISendMode: false, sendMode: 'voice', debug: false
     })
   })
   it('插件配置不提供工具名称与描述', () => {
@@ -36,12 +36,12 @@ describe('配置与工具参数', () => {
   it.each([0, 11, 1.5, -1])('拒绝无效候选数量 %s', (searchLimit) => {
     expect(() => config({ searchLimit })).toThrow()
   })
-  it.each(['audio-url-model', 'music-card'])('支持模式 %s', (sendMode) => {
+  it.each(['voice', 'audio-url-model', 'music-card'])('支持模式 %s', (sendMode) => {
     expect(config({ sendMode }).sendMode).toBe(sendMode)
   })
-  it('模式 Schema 只有两个选项，不含隐藏转换分支', () => {
+  it('模式 Schema 只有三个选项，不含隐藏转换分支', () => {
     const modes = field('sendMode')?.list ?? []
-    expect(modes.map((mode) => mode.value)).toEqual(['audio-url-model', 'music-card'])
+    expect(modes.map((mode) => mode.value)).toEqual(['voice', 'audio-url-model', 'music-card'])
     expect(modes.every((mode) => mode.type === 'const' && !mode.meta.hidden)).toBe(true)
   })
   it.each(['audio-buffer', 'audio-url', 'file', 'invalid'])('拒绝不支持的配置模式 %s，不自动转换', (sendMode) => {
@@ -50,11 +50,11 @@ describe('配置与工具参数', () => {
   it('关闭 AI 切换时不暴露 sendMode', () => {
     expect(musicArgs(config()).dict).not.toHaveProperty('sendMode')
   })
-  it('开启 AI 切换时只提供 default 与两种模式', () => {
+  it('开启 AI 切换时只提供 default 与三种模式', () => {
     const schema = musicArgs(config({ allowAISendMode: true }))
     expect(schema.parse({ query: '歌曲' }).sendMode).toBe('default')
     expect(schema.dict?.['sendMode'].list?.map((item) => item.value)).toEqual([
-      'default', 'audio-url-model', 'music-card'
+      'default', 'voice', 'audio-url-model', 'music-card'
     ])
     expect(schema.parse({ query: '歌曲', sendMode: 'audio-url-model' }).sendMode).toBe('audio-url-model')
     for (const sendMode of ['audio-buffer', 'audio-url', 'file', 'invalid']) {

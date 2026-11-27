@@ -54,22 +54,24 @@ async function select(mode: string) {
 }
 
 describe('ui-kit 发送模式配置', () => {
-  it('在原 SchemaForm 仅显示两种模式与默认值，不写入草稿', async () => {
+  it('在原 SchemaForm 仅显示三种模式与默认值，不写入草稿', async () => {
     const app = await mount()
-    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(3)
     expect(container.querySelector('label[for$="-audio-url"]')).toBeNull()
     expect(container.querySelector('label[for$="-file"]')).toBeNull()
+    expect(container.textContent).toContain('插件解析音源后在后台下载并转码')
+    expect(container.textContent).toContain('未收到平台回执时只记录状态未知、不重发')
     expect(container.textContent).toContain('由 ChatLuna 根据请求决定发送语音、文件或链接')
     expect(container.textContent).toContain('音源提供的原始链接')
     expect(container.textContent).not.toContain('302')
     expect(container.textContent).not.toContain('短链')
-    expect(container.querySelector('[role="radio"][aria-checked="true"]')?.closest('label')?.htmlFor).toContain('audio-url-model')
+    expect(container.querySelector('[role="radio"][aria-checked="true"]')?.closest('label')?.htmlFor).toMatch(/-voice$/)
     expect(container.querySelector('label[for$="-audio-buffer"]')).toBeNull()
     expect(app.current()).toEqual({})
   })
   it('切换所有模式，只修改该字段', async () => {
     const app = await mount({ allowAISendMode: true })
-    for (const mode of ['music-card', 'audio-url-model']) {
+    for (const mode of ['music-card', 'audio-url-model', 'voice']) {
       await select(mode)
       expect(app.current()).toEqual({ allowAISendMode: true, sendMode: mode })
       expect(Config.parse(app.current()).sendMode).toBe(mode)
@@ -84,7 +86,7 @@ describe('ui-kit 发送模式配置', () => {
   })
   it('未知模式不自动映射为默认值，也不改写草稿', async () => {
     const app = await mount({ sendMode: 'invalid' })
-    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(3)
     expect(container.querySelector('[role="radio"][aria-checked="true"]')).toBeNull()
     expect(app.current()).toEqual({ sendMode: 'invalid' })
     expect(() => Config.parse(app.current())).toThrow()
@@ -104,11 +106,11 @@ describe('ui-kit 发送模式配置', () => {
   })
   it('只注册插件专属 role，卸载恢复默认渲染', async () => {
     await mount()
-    expect(extensionOf(sendModeSchema, 'audio-url-model')?.component).toBe(SendModeField)
+    expect(extensionOf(sendModeSchema, 'voice')?.component).toBe(SendModeField)
     expect(extensionOf(Schema.enum(['a', 'b']).role('radio'), 'a')?.component).not.toBe(SendModeField)
     await act(async () => root?.unmount())
     root = undefined
     await ctx?.fiber.dispose()
-    expect(extensionOf(sendModeSchema, 'audio-url-model')?.component).not.toBe(SendModeField)
+    expect(extensionOf(sendModeSchema, 'voice')?.component).not.toBe(SendModeField)
   })
 })

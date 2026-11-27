@@ -128,4 +128,35 @@ describe('真实 HTTP 请求与取消', () => {
     await expect(app.client.search('x', signal())).rejects.toThrow('All music searches failed')
     expect(Date.now() - started).toBeLessThan(8000)
   })
+  it('下载音频一次，返回正文与媒体类型', async () => {
+    const app = await fixture((_url, _req, res) => {
+      res.setHeader('content-type', 'audio/mpeg; charset=binary')
+      res.end(Buffer.from('mp3-bytes'))
+    })
+    const audio = await app.client.download('https://cdn.example/a.mp3?sign=x', signal())
+    expect(audio).toEqual({ data: Buffer.from('mp3-bytes'), mediaType: 'audio/mpeg' })
+    expect(app.requests.map((request) => request.url.href)).toEqual(['https://cdn.example/a.mp3?sign=x'])
+  })
+  it('下载失败状态与超出大小上限直接报错', async () => {
+    const failed = await fixture((_url, _req, res) => { res.statusCode = 403; res.end() })
+    await expect(failed.client.download('https://cdn.example/a.mp3', signal())).rejects.toThrow('HTTP 403')
+    const large = await fixture((_url, _req, res) => {
+      res.setHeader('content-length', String(30 * 1024 * 1024))
+      res.end()
+    })
+    await expect(large.client.download('https://cdn.example/a.mp3', signal())).rejects.toThrow('Response exceeds size limit')
+  })
+  it('下载响应调用取消和插件卸载', async () => {
+    const app = await fixture(() => {})
+    const controller = new AbortController()
+    const pending = app.client.download('https://cdn.example/a.mp3', controller.signal)
+    await app.started
+    controller.abort(new Error('stop'))
+    await expect(pending).rejects.toThrow('stop')
+    const lifetime = await fixture(() => {})
+    const download = lifetime.client.download('https://cdn.example/a.mp3', signal())
+    await lifetime.started
+    lifetime.lifetime.abort(new Error('unload'))
+    await expect(download).rejects.toThrow('unload')
+  })
 })

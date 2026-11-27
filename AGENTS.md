@@ -16,7 +16,7 @@ ChatLuna v2 音乐搜索与发送插件。独立源码目录是唯一编辑入�
 - 插件尚未公开发布，不为已移除功能保留旧配置转换、别名或客户端回显兼容层；不支持的模式交由 Schema 拒绝。
 - 配置通过 `Config` 进入 `apply`；资源注册绑定当前 fiber，网络请求同时响应调用取消和卸载取消。
 - README 面向插件用户，只说明功能、使用方法、配置和实际限制；不写未发布阶段的旧配置、兼容策略、删除记录或迁移过程，这些内容放在 Agent Notes。
-- 迁移决策见 `.agents/notes/implemented/feature/2026-11-08-music-voice-v2.{zh,en}.md`。
+- 迁移决策见 `.agents/notes/implemented/feature/2026-11-08-music-voice-v2.{zh,en}.md`；后台语音模式的决策见 `.agents/notes/implemented/feature/2026-11-27-background-voice.{zh,en}.md`。
 
 ## 子目录说明
 
