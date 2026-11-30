@@ -3,7 +3,7 @@ import { h, type Fragment, type Session } from '@satorijs/core'
 import { ChatOfflineError } from '@chatluna/chat'
 import { hasFfmpeg, isVoiceIn, transcodeVoice, VOICE_FORMATS } from '@chatluna/transform'
 import type { Config } from './config'
-import { MODEL_LINK_DELIVERY_HINT, VOICE_DELIVERY_HINT } from './constants'
+import { DOWNLOAD_SIZE_LIMIT, MODEL_LINK_DELIVERY_HINT, VOICE_DELIVERY_HINT } from './constants'
 import type { MusicClient } from './network'
 import { qqSongPageUrl } from './parsers'
 import type { MusicInput, MusicResult, SendMode, Song, VoiceTask } from './types'
@@ -18,7 +18,7 @@ export type Transcode = (audio: Audio, platform: string, signal: AbortSignal) =>
 
 export const platformVoice: Transcode = async (audio, platform, signal) => {
   const format = VOICE_FORMATS[platform]
-  if (format === undefined || isVoiceIn(format, audio.data, audio.mediaType) || !(await hasFfmpeg())) return audio
+  if (format === undefined || (await isVoiceIn(format, audio.data, audio.mediaType)) || !(await hasFfmpeg())) return audio
   const { data, mediaType } = await transcodeVoice(audio.data, format, signal)
   return { data, mediaType }
 }
@@ -168,7 +168,7 @@ export class MusicPlayer {
     const song = songs[index - 1]
     if (mode !== 'music-card') {
       try {
-        const source = await this.client.resolve(song, signal)
+        const source = await this.client.resolve(song, signal, mode === 'voice' ? DOWNLOAD_SIZE_LIMIT : undefined)
         signal.throwIfAborted()
         if (mode === 'voice') {
           return {

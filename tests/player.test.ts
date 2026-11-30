@@ -49,7 +49,7 @@ describe('搜索选歌与两种发送方式', () => {
     const result = await app.execute({ query: 'x', index: 50 })
     expect(result).toMatchObject({ ok: true, value: `远程音频链接：https://audio.example/1.mp3\n\n${MODEL_LINK_DELIVERY_HINT}` })
     expect(result).not.toHaveProperty('ends')
-    expect(app.client.resolve).toHaveBeenCalledWith(songs[0], expect.any(AbortSignal))
+    expect(app.client.resolve).toHaveBeenCalledWith(songs[0], expect.any(AbortSignal), undefined)
     expect(app.sent).toHaveLength(0)
   })
   it('卡片跳过直链解析，区分 QQ 和网易云', async () => {

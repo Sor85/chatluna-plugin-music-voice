@@ -38,6 +38,7 @@ describe('插件后台发送语音', () => {
     await settled(app)
     expect(app.client.download).toHaveBeenCalledTimes(1)
     expect(app.client.download.mock.calls[0]?.[0]).toBe('https://audio.example/1.mp3')
+    expect(app.client.resolve.mock.calls[0]?.[2]).toBe(20 * 1024 * 1024)
     expect(app.transcode.mock.calls[0]?.[1]).toBe('onebot')
     expect(app.sent).toHaveLength(1)
     const [audio] = h.normalize(app.sent[0])
@@ -164,12 +165,12 @@ describe('插件后台发送语音', () => {
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0
 
 describe.skipIf(!ffmpeg)('真实转码', () => {
-  it('OneBot 平台把 WAV 转为 SILK，其他平台保留原音频', async () => {
+  it('OneBot 平台把 WAV 转为 SILK，无语音格式的平台保留原音频', async () => {
     const wav = spawnSync('ffmpeg', ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-f', 'wav', 'pipe:1']).stdout
     const silk = await platformVoice({ data: wav, mediaType: 'audio/wav' }, 'onebot', new AbortController().signal)
     expect(silk.mediaType).toBe('audio/silk')
     expect(silk.data.subarray(0, 10).toString('latin1')).toContain('#!SILK')
-    const kept = await platformVoice({ data: wav, mediaType: 'audio/wav' }, 'discord', new AbortController().signal)
+    const kept = await platformVoice({ data: wav, mediaType: 'audio/wav' }, 'slack', new AbortController().signal)
     expect(kept.data).toBe(wav)
   })
 })

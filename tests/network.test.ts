@@ -31,7 +31,7 @@ async function fixture(
   }
   const ctx = new Context()
   const config = Config.parse({ sourceMode: 'custom', customMetingApi: `${origin}/meting`, ...overrides })
-  const client = new MusicClient(config, request, lifetime.signal, ctx.logger)
+  const client = new MusicClient(config, request, lifetime.signal, ctx.logger, request)
   cleanup.push(async () => {
     lifetime.abort()
     server.closeAllConnections()
@@ -128,7 +128,7 @@ describe('真实 HTTP 请求与取消', () => {
     await expect(app.client.search('x', signal())).rejects.toThrow('All music searches failed')
     expect(Date.now() - started).toBeLessThan(8000)
   })
-  it('下载音频一次，返回正文与媒体类型', async () => {
+  it('不支持 Range 的服务器整段返回正文与媒体类型', async () => {
     const app = await fixture((_url, _req, res) => {
       res.setHeader('content-type', 'audio/mpeg; charset=binary')
       res.end(Buffer.from('mp3-bytes'))
@@ -136,6 +136,27 @@ describe('真实 HTTP 请求与取消', () => {
     const audio = await app.client.download('https://cdn.example/a.mp3?sign=x', signal())
     expect(audio).toEqual({ data: Buffer.from('mp3-bytes'), mediaType: 'audio/mpeg' })
     expect(app.requests.map((request) => request.url.href)).toEqual(['https://cdn.example/a.mp3?sign=x'])
+  })
+  it('支持 Range 时先探测总长，再并行分段下载并按序拼接', async () => {
+    const body = Buffer.from(Array.from({ length: 3 * 256 * 1024 + 7 }, (_, index) => index % 251))
+    const app = await fixture((_url, req, res) => {
+      const [start, end] = String(req.headers.range).replace('bytes=', '').split('-').map(Number)
+      res.writeHead(206, { 'content-type': 'audio/mpeg', 'content-range': `bytes ${start}-${end}/${body.length}` })
+      res.end(body.subarray(start, end + 1))
+    })
+    const audio = await app.client.download('https://cdn.example/a.mp3', signal())
+    expect(audio.data.equals(body)).toBe(true)
+    const ranges = app.requests.map((request) => new Headers(request.init?.headers).get('range'))
+    expect(ranges).toEqual(['bytes=0-0', 'bytes=0-262143', 'bytes=262144-524287', 'bytes=524288-786431', 'bytes=786432-786438'])
+  })
+  it('分段长度不符时报错，不拼接残缺音频', async () => {
+    const total = 2 * 256 * 1024
+    const app = await fixture((_url, req, res) => {
+      const [start, end] = String(req.headers.range).replace('bytes=', '').split('-').map(Number)
+      res.writeHead(206, { 'content-range': `bytes ${start}-${end}/${total}` })
+      res.end(Buffer.alloc(start === 0 && end > 0 ? 10 : end - start + 1))
+    })
+    await expect(app.client.download('https://cdn.example/a.mp3', signal())).rejects.toThrow('Incomplete range response')
   })
   it('下载失败状态与超出大小上限直接报错', async () => {
     const failed = await fixture((_url, _req, res) => { res.statusCode = 403; res.end() })
@@ -145,6 +166,20 @@ describe('真实 HTTP 请求与取消', () => {
       res.end()
     })
     await expect(large.client.download('https://cdn.example/a.mp3', signal())).rejects.toThrow('Response exceeds size limit')
+    const ranged = await fixture((_url, _req, res) => {
+      res.writeHead(206, { 'content-range': `bytes 0-0/${30 * 1024 * 1024}` })
+      res.end('x')
+    })
+    await expect(ranged.client.download('https://cdn.example/a.mp3', signal())).rejects.toThrow('Response exceeds size limit')
+    expect(ranged.requests).toHaveLength(1)
+  })
+  it('语音模式解析跳过超过大小上限的媒体源，链接模式不限制', async () => {
+    const app = await fixture((_url, _req, res) => {
+      res.writeHead(200, { 'Content-Type': 'audio/flac', 'Content-Length': 40 * 1024 * 1024 })
+      res.flushHeaders()
+    })
+    expect(await app.client.resolve(songs[0], signal())).toBe(`${app.origin}/`)
+    await expect(app.client.resolve(songs[0], signal(), 20 * 1024 * 1024)).rejects.toThrow()
   })
   it('下载响应调用取消和插件卸载', async () => {
     const app = await fixture(() => {})
@@ -158,5 +193,33 @@ describe('真实 HTTP 请求与取消', () => {
     await lifetime.started
     lifetime.lifetime.abort(new Error('unload'))
     await expect(download).rejects.toThrow('unload')
+  })
+})
+
+describe('独立连接下载', () => {
+  it('每个分段使用独立 socket，并跟随重定向', async () => {
+    const body = Buffer.alloc(4 * 256 * 1024, 7)
+    const ports = new Set<number>()
+    const server = createServer((req, res) => {
+      if (req.url === '/redirect') { res.writeHead(302, { location: '/audio' }); res.end(); return }
+      ports.add(req.socket.remotePort ?? 0)
+      const [start, end] = String(req.headers.range).replace('bytes=', '').split('-').map(Number)
+      res.writeHead(206, { 'content-type': 'audio/mpeg', 'content-range': `bytes ${start}-${end}/${body.length}` })
+      setTimeout(() => res.end(body.subarray(start, end + 1)), 50)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing fixture port')
+    const ctx = new Context()
+    const client = new MusicClient(Config.parse({}), fetch, new AbortController().signal, ctx.logger)
+    try {
+      const audio = await client.download(`http://127.0.0.1:${address.port}/redirect`, signal())
+      expect(audio.data.equals(body)).toBe(true)
+      expect(ports.size).toBe(5)
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      await ctx.fiber.dispose()
+    }
   })
 })

@@ -35,3 +35,16 @@ Add a `voice` mode and make it the default:
 - False failures are removed only on the plugin path. Host reply and OneBot receipt semantics are unchanged.
 - A transcoded clip above the host `inlineLimit` (5 MB by default) reaches the adapter via publicUrl or `file://`. Cross-container deployments need a public URL.
 - OneBot field acceptance is still pending. It covers three cases: a single voice bubble arrives; a slow source falls back exactly once; a late success after a receipt timeout is not resent.
+
+## Addendum: download throttling (2026-11-30)
+
+OneBot sandbox acceptance (LLBot) reproduced the slow-source fallback. NetEase's CDN allows about 30KB/s per connection, so a 7.4MB song needs about 4 minutes on one connection and hit the 60 s timeout, which sent the link fallback. Some Meting sources also returned lossless files of about 40MB, above the 20MB cap.
+
+Fix:
+- Downloads now probe the size with a one-byte Range request, then fetch parallel ranges (at most 32, each at least 256KB). The timeout is now 90 s.
+- Sources above the cap are skipped while resolving.
+- The host's `ctx.http` queued the parallel ranges on one connection at runtime, so audio requests now use `stream-fetch.ts`, which gives each range its own node:http(s) socket.
+
+After the fix, the same song downloaded in 13.1 s, transcoded in 2 s and arrived as one voice message.
+
+The host snapshot from the same period made `isVoiceIn` async; the plugin now awaits it.

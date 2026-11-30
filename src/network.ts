@@ -1,7 +1,11 @@
 import type { Context } from 'cordis'
 import type { Config } from './config'
-import { DOWNLOAD_SIZE_LIMIT, DOWNLOAD_TIMEOUT_MS, PRESET_METING_APIS, SEARCH_TIMEOUT_MS, SOURCE_TIMEOUT_MS } from './constants'
+import {
+  DOWNLOAD_MAX_PARTS, DOWNLOAD_MIN_PART_SIZE, DOWNLOAD_SIZE_LIMIT, DOWNLOAD_TIMEOUT_MS, PRESET_METING_APIS, SEARCH_TIMEOUT_MS,
+  SOURCE_TIMEOUT_MS
+} from './constants'
 import { buildMetingUrl, parseAudioUrl, parseNetEaseSearch, parseQQSearch } from './parsers'
+import { streamFetch } from './stream-fetch'
 import type { MusicPlatform, Song } from './types'
 
 interface Candidate<T> {
@@ -38,11 +42,12 @@ export class MusicClient {
     private config: Config,
     private request: typeof fetch,
     private lifetime: AbortSignal,
-    private logger: Context['logger']
+    private logger: Context['logger'],
+    private fetchAudio: typeof fetch = streamFetch
   ) {}
 
-  private async response(url: string, init: RequestInit) {
-    const response = await this.request(url, init)
+  private async response(url: string, init: RequestInit, request = this.request) {
+    const response = await request(url, init)
     if (!response.ok) {
       await response.body?.cancel()
       throw new Error(`HTTP ${response.status}`)
@@ -126,7 +131,8 @@ export class MusicClient {
     return results.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
   }
 
-  resolve(song: Song, signal: AbortSignal) {
+  /** `maxSize` skips sources whose media response is larger, e.g. lossless files that cannot be sent as voice. */
+  resolve(song: Song, signal: AbortSignal, maxSize?: number) {
     const apis = this.config.sourceMode === 'custom' ? [this.config.customMetingApi] : PRESET_METING_APIS
     return this.race<string>(apis.map((api) => ({
       label: new URL(api).host,
@@ -136,6 +142,7 @@ export class MusicClient {
         const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
         if (/^(audio\/|video\/|application\/octet-stream)/.test(contentType)) {
           await response.body?.cancel()
+          if (maxSize !== undefined && Number(response.headers.get('content-length')) > maxSize) return undefined
           return parseAudioUrl(response.url || target)
         }
         return parseAudioUrl((await readBody(response, 1024 * 1024)).toString('utf8'))
@@ -143,12 +150,40 @@ export class MusicClient {
     })), SOURCE_TIMEOUT_MS, signal)
   }
 
-  /** Fetch the resolved audio once; the caller hands the bytes to ChatLuna instead of the remote URL. */
+  /**
+   * Fetch the resolved audio once; the caller hands the bytes to ChatLuna instead of the remote URL. A one-byte range
+   * probe reads the size, then the file arrives as parallel ranges; servers without range support send it whole.
+   * Audio bypasses `ctx.http`, whose pooled connection serializes the ranges in the host runtime.
+   */
   async download(url: string, signal: AbortSignal) {
-    const combined = AbortSignal.any([signal, this.lifetime, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)])
-    const response = await this.response(url, { signal: combined })
-    const data = await readBody(response, DOWNLOAD_SIZE_LIMIT)
-    combined.throwIfAborted()
-    return { data, mediaType: response.headers.get('content-type')?.split(';')[0].trim() || 'audio/mpeg' }
+    const controller = new AbortController()
+    const combined = AbortSignal.any([signal, this.lifetime, controller.signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)])
+    try {
+      const probe = await this.response(url, { signal: combined, headers: { Range: 'bytes=0-0' } }, this.fetchAudio)
+      const mediaType = probe.headers.get('content-type')?.split(';')[0].trim() || 'audio/mpeg'
+      const total = Number(probe.headers.get('content-range')?.split('/')[1])
+      if (probe.status !== 206 || !Number.isSafeInteger(total) || total <= 0) {
+        return { data: await readBody(probe, DOWNLOAD_SIZE_LIMIT), mediaType }
+      }
+      await probe.body?.cancel()
+      if (total > DOWNLOAD_SIZE_LIMIT) throw new Error('Response exceeds size limit')
+      const size = Math.max(DOWNLOAD_MIN_PART_SIZE, Math.ceil(total / DOWNLOAD_MAX_PARTS))
+      const parts = await Promise.all(Array.from({ length: Math.ceil(total / size) }, async (_, index) => {
+        const start = index * size
+        const end = Math.min(total, start + size) - 1
+        const response = await this.response(url, { signal: combined, headers: { Range: `bytes=${start}-${end}` } }, this.fetchAudio)
+        if (response.status !== 206) {
+          await response.body?.cancel()
+          throw new Error(`Range request returned HTTP ${response.status}`)
+        }
+        const part = await readBody(response, end - start + 1)
+        if (part.byteLength !== end - start + 1) throw new Error('Incomplete range response')
+        return part
+      }))
+      combined.throwIfAborted()
+      return { data: Buffer.concat(parts, total), mediaType }
+    } finally {
+      controller.abort()
+    }
   }
 }

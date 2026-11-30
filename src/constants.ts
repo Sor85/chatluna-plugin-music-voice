@@ -21,5 +21,8 @@ export const PRESET_METING_APIS = [
 
 export const SEARCH_TIMEOUT_MS = 5000
 export const SOURCE_TIMEOUT_MS = 5000
-export const DOWNLOAD_TIMEOUT_MS = 60000
+export const DOWNLOAD_TIMEOUT_MS = 90000
 export const DOWNLOAD_SIZE_LIMIT = 20 * 1024 * 1024
+/** Music CDNs throttle each connection (NetEase ~30KB/s), so large files are fetched as parallel ranges. */
+export const DOWNLOAD_MAX_PARTS = 32
+export const DOWNLOAD_MIN_PART_SIZE = 256 * 1024
